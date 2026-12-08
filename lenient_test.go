@@ -41,7 +41,7 @@ func TestLenientSkipsExpressions(t *testing.T) {
 		{"nested block in a function", `{a = function() if x then return {1} end end, b = 3}`,
 			"function() if x then return {1} end end"},
 		{"vararg", `{a = ..., b = 3}`, "..."},
-		{"trailing comment", "{a = f() -- note\n, b = 3}", "f() -- note"},
+		{"trailing comment", "{a = f() -- note\n, b = 3}", "f() -- note\n"},
 	}
 
 	for _, tc := range cases {
@@ -476,5 +476,35 @@ func TestLenientPositionalEquality(t *testing.T) {
 	v, ok, err = Get(src, 2)
 	if err != nil || !ok || v != int64(42) {
 		t.Fatalf("Get(2) = %#v, %v, %v", v, ok, err)
+	}
+}
+
+func TestEmitSkippedTrailingLineComment(t *testing.T) {
+	p := Parser{Lenient: true}
+	for _, nl := range []string{"\n", "\r", "\r\n", "\n\r"} {
+		for _, tail := range []string{"}", ",y=2}"} {
+			src := "{x=f() -- note" + nl + "  " + tail
+			tbl, err := p.ParseTable(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := skippedAt(t, tbl, "x").Text; got != "f() -- note"+nl {
+				t.Fatalf("trailing comment: got %q, want newline %q", got, nl)
+			}
+			enc := Encoder{EmitSkipped: true}
+			out, err := enc.Marshal(tbl)
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, err := p.ParseTable(string(out))
+			if err != nil {
+				t.Fatalf("reparse %q: %v", out, err)
+			}
+			if tail != "}" {
+				if y, ok := again.Get("y"); !ok || y != int64(2) {
+					t.Fatalf("lost y in %q", out)
+				}
+			}
+		}
 	}
 }

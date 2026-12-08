@@ -192,7 +192,8 @@ fn, _ := table.Get("fn") // luatable.Skipped{Text: `loadstring("\27LJ")`}
 ```
 
 `Skipped.Text` is the raw source text, a substring of the input, so it costs
-nothing to keep and it shows what the field was. `Skipped.Offset` is positional
+nothing to keep. A trailing line comment retains its terminating newline so
+that re-encoding cannot comment out the next field. `Skipped.Offset` is positional
 metadata: it differs between two parses of the same data, so compare `Text` when
 comparing values.
 

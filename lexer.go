@@ -99,6 +99,10 @@ type lexer struct {
 	pos int
 	err *SyntaxError
 
+	// lineCommentEnd is just past the newline terminating the last line
+	// comment. Lenient recovery keeps that newline when copying skipped text.
+	lineCommentEnd int
+
 	// tok holds the most recently scanned token.
 	tok token
 }
@@ -203,6 +207,14 @@ func (l *lexer) skipSpaceAndComments() {
 			}
 			for l.pos < len(l.src) && l.src[l.pos] != '\n' && l.src[l.pos] != '\r' {
 				l.pos++
+			}
+			if l.pos < len(l.src) {
+				c := l.src[l.pos]
+				l.pos++
+				if l.pos < len(l.src) && l.src[l.pos] != c && (l.src[l.pos] == '\n' || l.src[l.pos] == '\r') {
+					l.pos++
+				}
+				l.lineCommentEnd = l.pos
 			}
 			continue
 		}

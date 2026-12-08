@@ -105,6 +105,11 @@ func (p *Parser) skipValue(start, blocks int) (Skipped, error) {
 		return Skipped{}, p.errorf(start, "expected a value")
 	}
 	text := strings.TrimRight(p.src[start:end], " \t\r\n\v\f")
+	// A compact encoder may append a comma or closing brace immediately.
+	// Keep the newline that stops a trailing line comment from hiding it.
+	if n := p.lex.lineCommentEnd; n > start+len(text) {
+		text = p.src[start:n]
+	}
 	return Skipped{Text: text, Offset: start}, nil
 }
 
