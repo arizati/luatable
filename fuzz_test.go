@@ -30,6 +30,10 @@ var fuzzSeeds = []string{
 	"return {1}",
 	"{{{",
 	"{a=}",
+	`{[] = 1, a = 2}`,
+	`{a == b, 42}`,
+	"{x = f() -- note\n, y = 2}",
+	`{x = ({a = })}`,
 	"{\"unterminated}",
 	"{[[unterminated}",
 	"0x",
@@ -223,7 +227,7 @@ func FuzzParseLenient(f *testing.F) {
 		}
 
 		// None of these conversions may panic for a recovered table.
-		_ = table.Interface()
+		generic := table.Interface()
 		_ = table.Map()
 		_ = table.Array()
 		_ = table.Len()
@@ -236,8 +240,12 @@ func FuzzParseLenient(f *testing.F) {
 			if _, err := Marshal(table); err == nil {
 				t.Fatal("Marshal accepted a rich table holding a Skipped value")
 			}
-			if _, err := Marshal(table.Interface()); err == nil {
-				t.Fatal("Marshal accepted a generic value holding a Skipped value")
+			// Stringifying keys can overwrite a Skipped value (e.g. [0] and
+			// ["0"]). Check the representation actually passed to Marshal.
+			if containsSkipped(generic) {
+				if _, err := Marshal(generic); err == nil {
+					t.Fatal("Marshal accepted a generic value holding a Skipped value")
+				}
 			}
 
 			// Writing the text back is an explicit choice. It may fail for
@@ -245,7 +253,7 @@ func FuzzParseLenient(f *testing.F) {
 			// output is not promised to be valid Lua, but it must not panic.
 			e := Encoder{EmitSkipped: true}
 			_, _ = e.Marshal(table)
-			_, _ = e.Marshal(table.Interface())
+			_, _ = e.Marshal(generic)
 		}
 	})
 }
@@ -309,7 +317,7 @@ func FuzzParseMatchesParseTable(f *testing.F) {
 				if errRich.Error() != errGeneric.Error() {
 					t.Fatalf("the paths report different errors: ParseTable %q; Parse %q", errRich, errGeneric)
 				}
-				return
+				continue // a strict rejection can still succeed in lenient mode
 			}
 
 			assertMatchesRich(t, "lenient="+strconv.FormatBool(lenient)+" "+s, generic, rich)
