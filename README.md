@@ -476,6 +476,7 @@ luatable/
 │   └── test.yml            CI: format, vet, race, coverage gate, fuzz smoke
 ├── go.mod                  module definition, no third-party dependencies
 ├── README.md
+├── CHANGELOG.md            release notes and compatibility changes
 ├── doc.go                  package documentation
 ├── errors.go               SyntaxError and error construction
 ├── util.go                 internal helpers (positionAt, truncate)
