@@ -66,6 +66,8 @@ fmt.Println(table["items"].([]any)) // [1 2 3]
 
 ## Install
 
+Requires Go 1.27 or later.
+
 ```bash
 go get github.com/arizati/luatable
 ```

@@ -247,8 +247,7 @@ func BenchmarkAppendMarshal(b *testing.B) {
 // this package returns int64 for an integer literal while encoding/json
 // returns float64 for every number, so json does less work per number here.
 //
-// encoding/json/v2 belongs in this comparison too, but its API requires the
-// module to declare go 1.27; add it once the go directive allows that.
+// These benchmarks use encoding/json (v1), not encoding/json/v2.
 const jsonComparisonFields = 50
 
 // jsonComparisonValue builds the shared payload: n records with an integer, a
