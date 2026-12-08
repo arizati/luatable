@@ -34,6 +34,9 @@ func TestLenientSkipsExpressions(t *testing.T) {
 		{"dotted name", `{a = string.format, b = 3}`, "string.format"},
 		{"call", `{a = loadstring("x"), b = 3}`, `loadstring("x")`},
 		{"bare identifier", `{a = inf, b = 3}`, "inf"},
+		{"constructor inside skipped call", `{a = f({x = }), b = 3}`, "f({x = })"},
+		{"constructor after literal prefix", `{a = 1 + {x = }, b = 3}`, "1 + {x = }"},
+		{"constructor after rewind", `{a = (1 + {x = }), b = 3}`, "(1 + {x = })"},
 		{"nested call", `{a = f(g(1)), b = 3}`, "f(g(1))"},
 		{"parenthesized call", `{a = (f()), b = 3}`, "(f())"},
 		{"unary minus on a call", `{a = -f(), b = 3}`, "-f()"},
@@ -213,8 +216,17 @@ func TestLenientKeepsStructuralErrors(t *testing.T) {
 		name string
 		src  string
 	}{
+		{"empty bracketed key", `{[] = 1}`},
+		{"comment-only bracketed key", "{[ -- no key\n ] = 1, a = 2}"},
 		{"missing value", `{a = }`},
 		{"missing value before a separator", `{a = , b = 1}`},
+		{"missing value in nested constructor", `{x={a=}}`},
+		{"missing nested value and final brace", `{x={a=}`},
+		{"unclosed parenthesis before a field", `{x=(1, y=2}`},
+		{"missing value in parenthesized constructor", `{x=({a=})}`},
+		{"missing value in constructor used as a key", `{[({a=})]=1}`},
+		{"unclosed parenthesis in bracketed key", `{[(1]=2, y=3}`},
+		{"crossed delimiters", `{x=f([)], y=2}`},
 		{"unterminated call", `{a = f(`},
 		{"unterminated parenthesis", `{a = (f()`},
 		{"unterminated key", `{[f() = 1`},
@@ -227,6 +239,8 @@ func TestLenientKeepsStructuralErrors(t *testing.T) {
 			p.Lenient = true
 			if _, err := p.ParseTable(tc.src); err == nil {
 				t.Fatal("expecting an error even in lenient mode")
+			} else if _, ok := err.(*SyntaxError); !ok {
+				t.Fatalf("got %T, want *SyntaxError", err)
 			}
 		})
 	}

@@ -198,13 +198,11 @@ metadata: it differs between two parses of the same data, so compare `Text` when
 comparing values.
 
 Lenient mode is a recovery mode, not a validation mode. It evaluates nothing,
-and only the errors that no recovery can pass are reported, positioned at the
-value that was being skipped: an unterminated string or comment, a missing field
-value (`{a = }`), and input that runs out before the value or the constructor
-ends. A value that merely fails to decode as a literal is recorded as `Skipped`
-rather than dropped, even when it is incomplete (`-` or `(1`). Skipping works on
-tokens, so recovery from input that is not valid Lua at all is best-effort: an
-unterminated construct can leave a later field attached to the wrong index. Use
+but reports missing field values, empty bracketed keys, lexical errors and
+unbalanced delimiters. A nested constructor parsed as a value or key still
+reports its own structural errors: `{x = {a = }}` fails. Inside a skipped
+expression the parser only tracks nesting: `{x = f({a = })}` records the
+whole call as `Skipped` without checking the fields inside its argument. Use
 the default strict mode when a file has to contain nothing but literals.
 
 `Marshal` rejects a `Skipped` value, because writing the raw text back could

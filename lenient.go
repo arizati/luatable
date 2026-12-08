@@ -61,6 +61,25 @@ func opensBlock(name string) bool {
 	}
 }
 
+// tableBodyError marks an error that survived recovery inside a constructor.
+// Only the outermost parse removes the marker.
+type tableBodyError struct{ error }
+
+// retryExpression rewinds a failed literal parse so that the iterative skipper
+// sees opening delimiters consumed by unary or parenthesized expressions. A
+// fully decoded prefix is balanced and never needs to be scanned a second time.
+func (p *Parser) retryExpression(start int, err error) error {
+	if _, structural := err.(tableBodyError); structural || p.lex.err != nil {
+		return err
+	}
+	if p.lex.tok.offset != start {
+		p.lex.pos = start
+		p.lex.lineCommentEnd = 0
+		p.lex.next()
+	}
+	return nil
+}
+
 // parseFieldValue parses the value of a table field. In strict mode it is
 // exactly Parser.parseValue. In lenient mode a value that cannot be decoded as
 // a literal or a nested table is consumed and returned as a Skipped, either
@@ -81,10 +100,14 @@ func (p *Parser) parseFieldValue(depth int) (any, error) {
 	}
 
 	value, err := p.parseValue(depth)
-	if err != nil || !endsField(p.lex.tok) {
-		// The value is undecodable, or it continues past the decoded literal.
-		// Everything from start to the field separator becomes one Skipped
-		// value; the tokens a failed parse consumed are part of that span.
+	if err != nil {
+		if err := p.retryExpression(start, err); err != nil {
+			return nil, err
+		}
+		return p.skipValue(start, 0)
+	}
+	if !endsField(p.lex.tok) {
+		// The rest of the expression follows a balanced literal prefix.
 		return p.skipValue(start, 0)
 	}
 	return value, nil
@@ -117,15 +140,11 @@ func (p *Parser) skipValue(start, blocks int) (Skipped, error) {
 // nesting level, and returns the offset at which that token starts. The token
 // itself is not consumed. what names the skipped construct in error messages.
 //
-// Nesting is tracked with counters instead of recursion, so hostile input
-// cannot exhaust the stack, and every iteration consumes one token, so the scan
-// always terminates. Block keywords are counted as well: a comma inside a
-// function body ("function() return 1, 2 end") does not separate table fields.
-// A closing token without a matching opener is consumed rather than rejected,
-// which keeps the recovery going over input that is not valid Lua at all;
-// running out of input is reported as an error.
+// An iterative stack matches closing delimiters in order. Block keywords are
+// counted as well: a comma inside a function body does not separate fields.
 func (p *Parser) skipTokens(start, blocks int, what string, stop func(token) bool) (int, error) {
-	var parens, brackets, braces int
+	var local [16]tokenType
+	closing := local[:0]
 
 	for {
 		// A pending lexical error names the real problem and its position; the
@@ -138,29 +157,22 @@ func (p *Parser) skipTokens(start, blocks int, what string, stop func(token) boo
 		if tok.typ == tokenEOF {
 			return 0, p.errorf(start, "unexpected end of input while skipping the %s", what)
 		}
-		if parens == 0 && brackets == 0 && braces == 0 && blocks == 0 && stop(tok) {
+		if len(closing) == 0 && blocks == 0 && stop(tok) {
 			return tok.offset, nil
 		}
 
 		switch tok.typ {
 		case tokenLParen:
-			parens++
-		case tokenRParen:
-			if parens > 0 {
-				parens--
-			}
+			closing = append(closing, tokenRParen)
 		case tokenLBracket:
-			brackets++
-		case tokenRBracket:
-			if brackets > 0 {
-				brackets--
-			}
+			closing = append(closing, tokenRBracket)
 		case tokenLBrace:
-			braces++
-		case tokenRBrace:
-			if braces > 0 {
-				braces--
+			closing = append(closing, tokenRBrace)
+		case tokenRParen, tokenRBracket, tokenRBrace:
+			if len(closing) == 0 || closing[len(closing)-1] != tok.typ {
+				return 0, p.errorf(tok.offset, "unexpected %s while skipping the %s", tok.typ, what)
 			}
+			closing = closing[:len(closing)-1]
 		case tokenName, tokenKeyword:
 			// The block keywords arrive as identifiers, because the lexer
 			// classifies only the keywords the strict grammar needs.
@@ -175,9 +187,6 @@ func (p *Parser) skipTokens(start, blocks int, what string, stop func(token) boo
 		}
 
 		p.lex.next()
-		if err := p.lex.err; err != nil {
-			return 0, err
-		}
 	}
 }
 
@@ -188,8 +197,12 @@ func (p *Parser) skipTokens(start, blocks int, what string, stop func(token) boo
 // been consumed.
 func (p *Parser) dropField(keyStart, depth int) error {
 	stopAtBracket := func(tok token) bool { return tok.typ == tokenRBracket }
-	if _, err := p.skipTokens(keyStart, 0, "table key", stopAtBracket); err != nil {
+	end, err := p.skipTokens(keyStart, 0, "table key", stopAtBracket)
+	if err != nil {
 		return err
+	}
+	if end == keyStart {
+		return p.errorf(keyStart, "expected a table key")
 	}
 
 	p.lex.next() // consume the ']' that skipTokens stopped at
@@ -205,6 +218,6 @@ func (p *Parser) dropField(keyStart, depth int) error {
 	}
 
 	// Consume the value as well, so that parsing continues after the field.
-	_, err := p.parseFieldValue(depth)
+	_, err = p.parseFieldValue(depth)
 	return err
 }

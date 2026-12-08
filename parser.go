@@ -124,6 +124,9 @@ func (p *Parser) parse(s string) (any, error) {
 
 	t, err := p.parseTableConstructor(1)
 	if err != nil {
+		if structural, ok := err.(tableBodyError); ok {
+			return nil, structural.error // keep the public *SyntaxError contract
+		}
 		return nil, err
 	}
 
@@ -177,6 +180,13 @@ func (p *Parser) parseTableConstructor(depth int) (any, error) {
 	value, err := p.parseTableBody(depth, p.lex.tok)
 
 	p.gen, p.rich, p.next = outerGen, outerRich, outerNext
+	if err != nil && p.Lenient {
+		// The body has already attempted field-level recovery. Its errors
+		// must not be swallowed by an enclosing expression or bracketed key.
+		if _, marked := err.(tableBodyError); !marked {
+			err = tableBodyError{err}
+		}
+	}
 	return value, err
 }
 
@@ -332,6 +342,9 @@ func (p *Parser) parseField(depth int) error {
 		key, err := p.parseValue(depth)
 		if err != nil {
 			if !p.Lenient {
+				return err
+			}
+			if err := p.retryExpression(keyStart, err); err != nil {
 				return err
 			}
 			return p.dropField(keyStart, depth)

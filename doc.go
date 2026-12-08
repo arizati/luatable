@@ -83,14 +83,10 @@ recorded as a Skipped, which keeps its position in an array. A key that a Table
 cannot hold drops the whole field together with its value: a key that is not a
 literal, or a literal that cannot be a table key, such as nil, NaN or an
 infinity. Lenient mode is a recovery mode for data files that mix literals with
-code; it is not a validation mode. Only the errors that no recovery can pass are
-reported, positioned at the value that was being skipped: an unterminated string
-or comment, a missing field
-value ("{a = }"), and input that runs out before the value or the constructor
-ends. A value that merely fails to decode as a literal is recorded as a Skipped
-instead, even when it is incomplete ("-" or "(1"). Skipping works on tokens, so
-recovery from input that is not valid Lua at all is best-effort: an unterminated
-construct can leave a later field attached to the wrong index.
+code; it is not a validation mode. It still reports lexical errors, empty bracketed
+keys, missing field values and unbalanced delimiters. Nested constructors
+parsed as values or keys report their own errors. Inside a skipped expression
+such as f({a = }), only nesting is checked, not the fields of the argument.
 
 A leading UTF-8 byte order mark is likewise rejected as an unexpected
 character: it is not part of Lua's lexical grammar (Lua 5.2 and later strip
