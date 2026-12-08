@@ -122,13 +122,12 @@ for _, entry := range table.Entries() {
 ```
 
 An entry holds an exported `Key` and `Value`, both `any`, because a Lua key and a
-Lua value can each be one of several Go types. `As` and `AsSlice` convert a value
-the way a lookup does, and an entry is present by construction, so the presence
-flag is `true`; a nested table is a `*Table` that can be walked in turn:
+Lua value can each be one of several Go types. Use `entry.As[T]()` for a scalar or
+`entry.AsSlice[T]()` for an array. A nested `*Table` can also be walked in turn:
 
 ```go
 for _, entry := range table.Entries() {
-    if name, ok := luatable.As[string](entry.Value, true); ok {
+    if name, ok := entry.As[string](); ok {
         fmt.Println(entry.Key, name)
     }
     if nested, ok := entry.Value.(*luatable.Table); ok {
@@ -145,23 +144,19 @@ for _, entry := range table.Entries() {
 | `Entries() []Entry` | ordered copy of all entries |
 | `Get(key any) (any, bool)` | value for a key (`1` and `1.0` are equivalent) |
 | `GetPath(keys ...any) (any, bool)` | value at a path, walking one key per element |
+| `GetAs[T](keys ...any) (T, bool)` | scalar at a path, using Lua numeric conversion rules |
+| `GetSlice[T](keys ...any) ([]T, bool)` | typed elements of a pure array at a path (empty path: the table itself) |
 | `IsArray() bool` | whether the keys are exactly `1..n` |
 | `Array() []any` | array view, or `nil` when not an array |
 | `Map() map[string]any` | generic map view |
 | `Interface() any` | `[]any` for arrays, `map[string]any` otherwise |
 | `String() string` | Lua-like text, for debugging |
 
-`Get` and `GetPath` hand a value out as an `any`; `luatable.As` and `AsSlice`
-give it the type the caller expects, taking the two results of the lookup as
-their two arguments:
+`Get` and `GetPath` return `any`. To read a known type directly:
 
 ```go
-port, ok := luatable.As[int64](table.GetPath("servers", 1, "port"))
+port, ok := table.GetAs[int64]("servers", 1, "port")
 ```
-
-A method cannot carry the type parameter that conversion needs, so a typed read
-is a function on the value rather than a method on the table — there is no
-`Table.GetAs`.
 
 Use `luatable.ToInterface(v)` (or `Table.Interface`) to recursively convert a
 rich table into the generic representation.
@@ -232,12 +227,16 @@ start at 1, as they do in Lua, and `1`, `int64(1)` and `1.0` select the same
 entry. A field whose value is `nil` is present, so a lookup reports `true` with a
 `nil` value; a missing path is not an error.
 
-| Function | Result |
+| Function or method | Result |
 | --- | --- |
 | `Get(src, path...)` | the generic value, like `Parse` |
 | `GetAs[T](src, path...)` | a scalar of type `T`: `int64`, `float64`, `string` or `bool` |
 | `GetSlice[T](src, path...)` | a `[]T` from a pure array table, in index order |
 | `Table.GetPath(keys...)` | the rich value from an already parsed `*Table` |
+| `Table.GetAs[T](keys...)` | a scalar at a path in an already parsed table |
+| `Table.GetSlice[T](keys...)` | a typed array at a path, or the table itself for an empty path |
+| `Entry.As[T]()` | the entry’s value as a scalar |
+| `Entry.AsSlice[T]()` | the entry’s value as a typed array |
 | `As[T](v, ok)` | a scalar of type `T` from a value that was already read |
 | `AsSlice[T](v, ok)` | a `[]T` from a `[]any` that was already read |
 
@@ -259,15 +258,15 @@ out, all or nothing, the way `GetSlice` converts the elements of a table.
 A lookup parses in lenient mode and accepts an optional `return` prefix, because
 it is a query rather than a validation step; `Parse` and `ParseTable` remain the
 way to check a whole input. When several values come from the same input, parse
-once and walk, typing the values with `As`:
+once and use the typed methods:
 
 ```go
 table, err := luatable.ParseTable(src)
 if err != nil {
     log.Fatal(err)
 }
-host, _ := table.GetPath("servers", 1, "host")
-port, ok := luatable.As[int64](table.GetPath("servers", 1, "port"))
+host, _ := table.GetAs[string]("servers", 1, "host")
+port, ok := table.GetAs[int64]("servers", 1, "port")
 ```
 
 ## Generating Lua tables
@@ -487,7 +486,7 @@ luatable/
 ├── parser.go               recursive-descent parser and depth control
 ├── sink.go                 the generic table builder ([]any / map[string]any)
 ├── lenient.go              lenient mode: Skipped values and expression skipping
-├── selection.go            path lookup (Get, As, AsSlice, GetAs, GetSlice, Table.GetPath)
+├── selection.go            path lookup and typed reads (Table.GetPath/GetAs/GetSlice, Entry.As/AsSlice)
 ├── encode.go               Lua table generator (Marshal, Encoder, EncodeError)
 ├── pool.go                 ParserPool
 ├── convenience.go          package-level convenience functions

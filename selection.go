@@ -127,8 +127,7 @@ func AsSlice[T Scalar](elements []any, ok bool) ([]T, bool) {
 // which is Lua's math.tointeger; strings, booleans, nil, tables and Skipped
 // values never convert. The error is always a *SyntaxError, as in Get.
 //
-// GetAs parses src on every call; use As to convert a value that a *Table
-// handed out after one parse.
+// GetAs parses src on every call; use [Table.GetAs] after parsing once.
 func GetAs[T Scalar](src string, path ...any) (T, bool, error) {
 	value, found, err := getValue(src, path...)
 	if err != nil {
@@ -150,17 +149,51 @@ func GetAs[T Scalar](src string, path ...any) (T, bool, error) {
 // slice is never returned partially converted. An empty table is not an array,
 // so it reports false as well.
 //
-// GetSlice parses src on every call; use AsSlice to convert an array that a
-// parsed value already holds.
+// GetSlice parses src on every call; use [Table.GetSlice] after parsing once.
 func GetSlice[T Scalar](src string, path ...any) ([]T, bool, error) {
 	value, ok, err := getValue(src, path...)
 	if err != nil || !ok {
 		return nil, false, err
 	}
 
-	table, ok := value.(*Table)
+	elements, ok := arrayScalars[T](value)
+	return elements, ok, nil
+}
+
+// GetAs reads the scalar at path from the parsed table without parsing again.
+// Paths follow [Table.GetPath]; conversion follows [As]. A missing path or
+// incompatible value (including the table itself for an empty path) reports false.
+func (t *Table) GetAs[T Scalar](path ...any) (T, bool) {
+	return As[T](t.GetPath(path...))
+}
+
+// GetSlice reads a pure array at path, or t itself when path is empty. It
+// returns the elements in index order, or nil, false for a missing path, a
+// non-array or any element that cannot be converted to T.
+func (t *Table) GetSlice[T Scalar](path ...any) ([]T, bool) {
+	v, _ := t.GetPath(path...) // a missing path returns nil, never an array
+	return arrayScalars[T](v)
+}
+
+// As converts the value (not the key) of e using the scalar rules of [As].
+func (e Entry) As[T Scalar]() (T, bool) {
+	return convertScalar[T](e.Value)
+}
+
+// AsSlice converts an array-valued entry to []T, all or nothing. A parsed
+// entry holds a *Table; a hand-built entry may also hold a []any.
+func (e Entry) AsSlice[T Scalar]() ([]T, bool) {
+	return arrayScalars[T](e.Value)
+}
+
+// Convert rich arrays directly, without building the []any from Table.Array.
+func arrayScalars[T Scalar](v any) ([]T, bool) {
+	if elements, ok := v.([]any); ok {
+		return AsSlice[T](elements, true)
+	}
+	table, ok := v.(*Table)
 	if !ok || !table.IsArray() {
-		return nil, false, nil
+		return nil, false
 	}
 
 	elements := make([]T, len(table.entries))
@@ -170,11 +203,11 @@ func GetSlice[T Scalar](src string, path ...any) ([]T, bool, error) {
 		index := entry.Key.(int64)
 		scalar, ok := convertScalar[T](entry.Value)
 		if !ok {
-			return nil, false, nil
+			return nil, false
 		}
 		elements[index-1] = scalar
 	}
-	return elements, true, nil
+	return elements, true
 }
 
 // getValue parses src and returns the value at path in the rich representation.

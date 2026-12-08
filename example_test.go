@@ -64,16 +64,15 @@ func ExampleTable_Entries() {
 	}
 
 	for _, entry := range table.Entries() {
-		// An entry is present by construction, so the presence flag is true.
 		// port is written as a float and converts to an int64, as
 		// math.tointeger does; name is a string and does not convert.
-		if port, ok := luatable.As[int64](entry.Value, true); ok {
+		if port, ok := entry.As[int64](); ok {
 			fmt.Println(entry.Key, port)
 		}
 
-		// A nested table is a *Table, which is walked in turn.
-		if nested, ok := entry.Value.(*luatable.Table); ok {
-			fmt.Println(entry.Key, nested.Array())
+		// Read a nested array without building an intermediate []any.
+		if tags, ok := entry.AsSlice[string](); ok {
+			fmt.Println(entry.Key, tags)
 		}
 	}
 
@@ -206,4 +205,15 @@ func ExampleParser_lenient() {
 	// Output:
 	// 1
 	// loadstring("\27LJ")
+}
+
+func ExampleTable_GetAs() {
+	table := luatable.MustParseTable(`{server = {port = 8080.0, tags = {"web", "api"}}}`)
+	port, ok := table.GetAs[int64]("server", "port")
+	fmt.Println(port, ok)
+	tags, ok := table.GetSlice[string]("server", "tags")
+	fmt.Println(tags, ok)
+	// Output:
+	// 8080 true
+	// [web api] true
 }

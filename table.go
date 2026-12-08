@@ -13,9 +13,8 @@ import (
 // int64, float64, string, []any, map[string]any, *Table, or Skipped when the
 // parser ran in lenient mode.
 //
-// An entry is present by construction, so a value is read with As or AsSlice
-// passing true as the presence flag, as in As[int64](entry.Value, true), and a
-// nested one is a *Table that can be walked in turn.
+// Use [Entry.As] for a scalar value or [Entry.AsSlice] for an array. A nested
+// table is a *Table and can also be walked in turn.
 type Entry struct {
 	Key   any
 	Value any
@@ -56,7 +55,7 @@ func (t *Table) Len() int {
 
 // Entries returns a copy of the table entries in insertion order. Values may
 // be nested *Table instances; call ToInterface to obtain a plain Go structure,
-// or As and AsSlice to convert a scalar and an array.
+// or use [Entry.As] and [Entry.AsSlice] to read typed values.
 func (t *Table) Entries() []Entry {
 	if t == nil {
 		return nil

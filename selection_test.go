@@ -491,3 +491,44 @@ func TestGetSlice(t *testing.T) {
 		}
 	})
 }
+
+func TestParsedTypedReads(t *testing.T) {
+	for _, v := range []any{nil, Skipped{Text: "f()"}, &Table{}} {
+		if n, ok := (Entry{Value: v}).As[int64](); ok || n != 0 {
+			t.Errorf("Entry.As[int64] on %T = %d, %v; want 0, false", v, n, ok)
+		}
+	}
+	tbl := MustParseTableLenient(`{rows={{count=3.0}}, none=nil, fn=f(), ids={[2]=9,[1]=7.0}, bad={1,"x"}, empty={}}`)
+	if n, ok := tbl.GetAs[int64]("rows", 1.0, "count"); !ok || n != 3 {
+		t.Fatalf("count = %v, %v", n, ok)
+	}
+	for _, key := range []string{"missing", "none", "fn", "rows"} {
+		if n, ok := tbl.GetAs[int64](key); ok || n != 0 {
+			t.Errorf("GetAs(%s) = %v, %v", key, n, ok)
+		}
+	}
+	if ids, ok := tbl.GetSlice[int64]("ids"); !ok || !reflect.DeepEqual(ids, []int64{7, 9}) {
+		t.Fatalf("ids = %v, %v", ids, ok)
+	}
+	for _, key := range []string{"bad", "empty", "missing", "none"} {
+		if a, ok := tbl.GetSlice[int64](key); ok || a != nil {
+			t.Errorf("GetSlice(%s) = %v, %v", key, a, ok)
+		}
+	}
+	root := MustParseTable(`{"a","b"}`)
+	if a, ok := root.GetSlice[string](); !ok || !reflect.DeepEqual(a, []string{"a", "b"}) {
+		t.Errorf("root array = %v, %v", a, ok)
+	}
+	for _, table := range []*Table{root, nil} {
+		if n, ok := table.GetAs[int64](); ok || n != 0 {
+			t.Errorf("root scalar = %v, %v", n, ok)
+		}
+	}
+	var absent *Table
+	if a, ok := absent.GetSlice[string](); ok || a != nil {
+		t.Errorf("nil table = %v, %v", a, ok)
+	}
+	if a, ok := (Entry{Value: []any{2, 3.0}}).AsSlice[int64](); !ok || !reflect.DeepEqual(a, []int64{2, 3}) {
+		t.Errorf("hand-built entry = %v, %v", a, ok)
+	}
+}
