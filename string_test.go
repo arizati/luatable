@@ -98,6 +98,11 @@ func TestDecodeStringLiteral(t *testing.T) {
 			{`[==[a]=]b]==]`, "a]=]b"},
 			{"[[ first line\nsecond line]]", " first line\nsecond line"},
 			{"[[a\n]]", "a\n"},
+			{"[=[a\r\nb\n\rc\rd]=]", "a\nb\nc\nd"},
+			{"[[a\r\n\r\n\n\r\nb]]", "a\n\n\n\nb"},
+			{"[[\r\na\r\nb]]", "a\nb"},
+			{"[[\r\ra]]", "\na"},
+			{"[[a\r\rb]]", "a\n\nb"},
 		}
 
 		for _, tc := range cases {

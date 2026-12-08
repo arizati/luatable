@@ -1,6 +1,9 @@
 package luatable
 
-import "unicode/utf8"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // tokenType enumerates the lexical classes produced by the lexer.
 type tokenType uint8
@@ -125,7 +128,7 @@ func (l *lexer) next() {
 		l.tok = token{typ: tokenRBrace, text: "}", offset: start}
 	case c == '[':
 		if level, ok := l.longBracketLevel(l.pos); ok {
-			raw, _, ok := l.readLongBracket(level)
+			raw, ok := l.readLongBracket(level)
 			if !ok {
 				return
 			}
@@ -192,7 +195,7 @@ func (l *lexer) skipSpaceAndComments() {
 			// bracket. Anything else is a line comment.
 			if l.pos < len(l.src) && l.src[l.pos] == '[' {
 				if level, ok := l.longBracketLevel(l.pos); ok {
-					if _, _, ok := l.readLongBracket(level); !ok {
+					if _, ok := l.readLongBracket(level); !ok {
 						return
 					}
 					continue
@@ -235,35 +238,31 @@ func (l *lexer) longBracketLevel(i int) (int, bool) {
 }
 
 // readLongBracket consumes a long bracket of the given level starting at the
-// current position. It returns the raw text (including delimiters) and the
-// inner content. On failure l.err is set and ok is false.
-func (l *lexer) readLongBracket(level int) (raw, content string, ok bool) {
+// current position. It returns the raw text including delimiters. On failure
+// it sets l.err and returns false.
+func (l *lexer) readLongBracket(level int) (raw string, ok bool) {
 	start := l.pos
 	l.pos += level + 2
-	contentStart := l.pos
 
 	for {
-		if l.pos >= len(l.src) {
+		// Skip whole runs of ordinary text; long strings may need a second
+		// pass over their content to normalize newlines during decoding.
+		off := strings.IndexByte(l.src[l.pos:], ']')
+		if off < 0 {
+			l.pos = len(l.src)
 			l.err = newSyntaxError(l.src, start, "unfinished long bracket")
-			return "", "", false
+			return "", false
 		}
-		if l.src[l.pos] == ']' {
-			j := l.pos + 1
-			n := 0
-			for n < level && j < len(l.src) && l.src[j] == '=' {
-				j++
-				n++
-			}
-			if n == level && j < len(l.src) && l.src[j] == ']' {
-				contentEnd := l.pos
-				rawEnd := j + 1
-				raw = l.src[start:rawEnd]
-				content = l.src[contentStart:contentEnd]
-				l.pos = rawEnd
-				return raw, content, true
-			}
+		closeStart := l.pos + off
+		j := closeStart + 1
+		for j < len(l.src) && l.src[j] == '=' {
+			j++
 		}
-		l.pos++
+		if j-closeStart-1 == level && j < len(l.src) && l.src[j] == ']' {
+			l.pos = j + 1
+			return l.src[start:l.pos], true
+		}
+		l.pos = j // the next ']' may itself start a closing delimiter
 	}
 }
 

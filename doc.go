@@ -62,7 +62,7 @@ entry order. Parse fills the generic representation directly, so it builds no
     except that \u{XXX} is limited to the Unicode scalar range: Lua 5.4 itself
     accepts code points up to 0x7FFFFFFF, which have no single-rune Go
     representation
-  - long strings ("[[...]]", "[=[...]=]") with arbitrary levels
+  - long strings ("[[...]]", "[=[...]=]") with arbitrary levels and line endings normalized to LF
   - decimal, hexadecimal and hexadecimal-float numbers (the latter since Lua
     5.2), including exponents; literals outside the float64 range (1e400,
     0x1p-1100) evaluate to ±Inf or to zero, as every reference implementation

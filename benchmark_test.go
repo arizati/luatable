@@ -329,3 +329,27 @@ func BenchmarkJSONCompareMarshal(b *testing.B) {
 		}
 	})
 }
+
+// Exercise the common parse path alongside the inputs that need normalization
+// or lenient recovery. Keep source construction outside the timed loop.
+func BenchmarkParseDataFiles(b *testing.B) {
+	for _, tc := range []struct {
+		name, src string
+		lenient   bool
+	}{
+		{"config", buildBenchmarkInput(50), false},
+		{"longLF", "{[[" + strings.Repeat("example text\n", 512) + "]]}", false},
+		{"longCRLF", "{[[" + strings.Repeat("example text\r\n", 512) + "]]}", false},
+		{"expressions", "{" + strings.Repeat("1 + f(a,b), ", 100) + "}", true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			p := Parser{Lenient: tc.lenient}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := p.Parse(tc.src); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

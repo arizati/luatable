@@ -202,5 +202,24 @@ func decodeLongString(raw string) (string, int, error) {
 		content = content[1:]
 	}
 
-	return content, 0, nil
+	if strings.IndexByte(content, '\r') < 0 {
+		return content, 0, nil // LF-only content remains a slice of the input.
+	}
+	var b strings.Builder
+	b.Grow(len(content))
+	start := 0
+	for i := 0; i < len(content); i++ {
+		c := content[i]
+		if c != '\r' && c != '\n' {
+			continue
+		}
+		b.WriteString(content[start:i])
+		b.WriteByte('\n')
+		if i+1 < len(content) && (content[i+1] == '\n' || content[i+1] == '\r') && content[i+1] != c {
+			i++ // CRLF and LFCR are each one logical newline.
+		}
+		start = i + 1
+	}
+	b.WriteString(content[start:])
+	return b.String(), 0, nil
 }
