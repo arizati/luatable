@@ -139,6 +139,11 @@ func (l *lexer) next() {
 		l.tok = token{typ: tokenRBracket, text: "]", offset: start}
 	case c == '=':
 		l.pos++
+		if l.pos < len(l.src) && l.src[l.pos] == '=' {
+			l.pos++
+			l.tok = token{typ: tokenOperator, text: "==", offset: start}
+			return
+		}
 		l.tok = token{typ: tokenAssign, text: "=", offset: start}
 	case c == ',':
 		l.pos++
@@ -161,6 +166,9 @@ func (l *lexer) next() {
 		l.scanNumber()
 	case isNameStart(c):
 		l.scanName()
+	case (c == '~' || c == '<' || c == '>') && l.peek(1) == '=':
+		l.pos += 2
+		l.tok = token{typ: tokenOperator, text: l.src[start:l.pos], offset: start}
 	case isOperatorByte(c):
 		l.scanOperator()
 	default:

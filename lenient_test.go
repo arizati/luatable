@@ -463,3 +463,18 @@ func MustParseTableLenient(src string) *Table {
 	}
 	return tbl
 }
+
+func TestLenientPositionalEquality(t *testing.T) {
+	const src = `{a == b, 42}`
+	if _, err := Parse(src); err == nil {
+		t.Fatal("strict Parse accepted a comparison")
+	}
+	v, ok, err := Get(src, 1)
+	if err != nil || !ok || v != (Skipped{Text: "a == b", Offset: 1}) {
+		t.Fatalf("Get(1) = %#v, %v, %v", v, ok, err)
+	}
+	v, ok, err = Get(src, 2)
+	if err != nil || !ok || v != int64(42) {
+		t.Fatalf("Get(2) = %#v, %v, %v", v, ok, err)
+	}
+}

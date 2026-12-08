@@ -421,3 +421,16 @@ func TestSyntaxErrorPositionUsesEveryNewlineForm(t *testing.T) {
 		})
 	}
 }
+
+func TestComparisonOperatorDiagnostics(t *testing.T) {
+	for _, op := range []string{"==", "~=", "<=", ">="} {
+		_, err := Parse("{1 " + op + " 2}")
+		if err == nil || !strings.Contains(err.Error(), `unsupported operator "`+op+`"`) {
+			t.Errorf("comparison %s: got %v", op, err)
+		}
+		_, err = Parse("{[1] " + op + " 2}")
+		if err == nil || !strings.Contains(err.Error(), "expected '=' after the table key, found '"+op+"'") {
+			t.Errorf("assignment with %s: got %v", op, err)
+		}
+	}
+}
