@@ -540,12 +540,12 @@ func writeDecimalEscape(buf *bytes.Buffer, c byte) {
 }
 
 func (e *Encoder) encodeArray(buf *bytes.Buffer, a []any, depth int, path pathStack) error {
+	if err := e.checkDepth(depth, path); err != nil {
+		return err
+	}
 	if len(a) == 0 {
 		buf.WriteString("{}")
 		return nil
-	}
-	if err := e.checkDepth(depth, path); err != nil {
-		return err
 	}
 
 	buf.WriteByte('{')
@@ -566,12 +566,12 @@ func (e *Encoder) encodeArray(buf *bytes.Buffer, a []any, depth int, path pathSt
 }
 
 func (e *Encoder) encodeMap(buf *bytes.Buffer, m map[string]any, depth int, path pathStack) error {
+	if err := e.checkDepth(depth, path); err != nil {
+		return err
+	}
 	if len(m) == 0 {
 		buf.WriteString("{}")
 		return nil
-	}
-	if err := e.checkDepth(depth, path); err != nil {
-		return err
 	}
 
 	// The common table is small; a stack array keeps its key list off the
@@ -637,12 +637,12 @@ func (e *Encoder) encodeTable(buf *bytes.Buffer, t *Table, depth int, path pathS
 	// The encoder only reads the entries, so the copy Entries makes for
 	// callers is not needed here.
 	entries := t.entriesNoCopy()
+	if err := e.checkDepth(depth, path); err != nil {
+		return err
+	}
 	if len(entries) == 0 {
 		buf.WriteString("{}")
 		return nil
-	}
-	if err := e.checkDepth(depth, path); err != nil {
-		return err
 	}
 
 	if t.IsArray() {

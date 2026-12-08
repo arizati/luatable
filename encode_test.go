@@ -995,3 +995,17 @@ func TestEncoderReusesMapKeyLists(t *testing.T) {
 		}
 	}
 }
+
+func TestMarshalDepthLimitEmptyContainers(t *testing.T) {
+	e := Encoder{MaxDepth: 1}
+	for _, v := range []any{[]any{}, map[string]any{}, new(Table)} {
+		if _, err := e.Marshal(v); err != nil {
+			t.Fatalf("root %T: %v", v, err)
+		}
+		_, err := e.Marshal([]any{v})
+		var ee *EncodeError
+		if !errors.As(err, &ee) || ee.Path != "[0]" {
+			t.Fatalf("nested %T: want depth error at [0], got %v", v, err)
+		}
+	}
+}
